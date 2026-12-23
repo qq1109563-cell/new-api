@@ -1,0 +1,126 @@
+name: Rome image
+
+# 官方新版本 + 罗马界面 → 测试 → 发布到自己的镜像库。冲突或测试失败时不发布，旧镜像不受影响。
+on:
+  schedule:
+    - cron: '47 2 * * *'
+  push:
+    branches: [feat/ui]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '官方版本号，留空为最新'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rome-image
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: QuantumNous/new-api
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  build:
+    if: github.repository != 'QuantumNous/new-api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+      issues: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          ref: feat/ui
+
+      - name: Resolve versions
+        id: plan
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)}"
+          [[ "$TAG" =~ ^v[0-9][0-9A-Za-z.-]*$ ]] || { echo "::error::版本号不对: $TAG"; exit 1; }
+          REV=$(git rev-parse --short=8 HEAD)
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "${GH_TOKEN}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE:$TAG-$REV" >/dev/null 2>&1; then NEW=false; else NEW=true; fi
+          { echo "TAG=$TAG"; echo "REV=$REV"; echo "IMAGE=$IMAGE"; } >> "$GITHUB_ENV"
+          echo "new=$NEW" >> "$GITHUB_OUTPUT"
+          echo "$TAG-$REV 需要打包: $NEW" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Merge the UI into the official release
+        if: steps.plan.outputs.new == 'true'
+        run: |
+          set -euo pipefail
+          UI=$(git rev-parse HEAD)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch -q "https://github.com/$UPSTREAM.git" "refs/tags/$TAG:refs/tags/$TAG"
+          git checkout -q --detach "$TAG"
+          git merge --no-edit "$UI"
+          echo "$TAG" > VERSION
+          git archive --format=tar --prefix=new-api/ HEAD | gzip > "$RUNNER_TEMP/source.tar.gz"
+
+      - name: Build
+        if: steps.plan.outputs.new == 'true'
+        run: |
+          docker buildx build --load -t rome:test \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.licenses=AGPL-3.0-only .
+
+      - name: Test the documented install
+        if: steps.plan.outputs.new == 'true'
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/run"; mkdir "$T"; cp deploy/rome/docker-compose.yml "$T/"; cd "$T"
+          echo "SESSION_SECRET=$(openssl rand -hex 32)" > .env
+          printf 'services:\n  new-api:\n    image: rome:test\n' > docker-compose.override.yml
+          docker compose up -d
+          U=http://127.0.0.1:3000
+          for _ in $(seq 60); do curl -sf "$U/api/status" >/dev/null && break; sleep 2; done
+          curl -sf "$U/api/status" | grep -q "\"version\":\"$TAG\"" || { docker compose logs --tail 50; exit 1; }
+          curl -sf "$U/rome/trio.webp" | cmp - "$GITHUB_WORKSPACE/web/public/rome/trio.webp"
+          page() { timeout 90 google-chrome --headless=new --no-sandbox --virtual-time-budget=20000 --dump-dom "$1" 2>/dev/null > "$RUNNER_TEMP/dom.html" || true; }
+          # 先初始化，首页才不会跳到安装向导
+          P="Aa1$(openssl rand -hex 8)"
+          curl -sf -H 'Content-Type: application/json' "$U/api/setup" \
+            -d "{\"username\":\"citest\",\"password\":\"$P\",\"confirmPassword\":\"$P\",\"SelfUseModeEnabled\":false,\"DemoSiteEnabled\":false}" | grep -q '"success":true'
+          for _ in 1 2 3; do page "$U/"; grep -q 'rome-title' "$RUNNER_TEMP/dom.html" && break; done
+          grep -q 'rome-title' "$RUNNER_TEMP/dom.html"
+          # 官方署名链接必须还在
+          grep -q 'href="https://github.com/QuantumNous/new-api"' "$RUNNER_TEMP/dom.html"
+          docker compose down -v
+
+      - name: Publish source and image
+        if: steps.plan.outputs.new == 'true'
+        run: |
+          set -euo pipefail
+          R="rome-$TAG-$REV"
+          gh release view "$R" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$R" "$RUNNER_TEMP/source.tar.gz" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "$TAG + Rome UI" --notes "Image: $IMAGE:$TAG-$REV. The attached archive is the exact source it was built from."
+          # latest 只跟官方最新版走，手动补打旧版本时不动它
+          TAGS="$TAG-$REV $TAG"
+          [ "$TAG" = "$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)" ] && TAGS="$TAGS latest"
+          for t in $TAGS; do docker tag rome:test "$IMAGE:$t"; docker push -q "$IMAGE:$t"; done
+
+      - name: Close old alert
+        if: success()
+        run: |
+          gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'in:title "Rome 镜像打包失败"' --json number --jq '.[].number' \
+            | xargs -r -I{} gh issue close {} --repo "$GITHUB_REPOSITORY" --comment "已恢复，最新版本 ${TAG}。"
+
+      - name: Open alert
+        if: failure()
+        run: |
+          [ -n "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'in:title "Rome 镜像打包失败"' --json number --jq '.[].number')" ] || \
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Rome 镜像打包失败：${TAG:-未知版本}" \
+              --body "没有发布新镜像，旧镜像照常可用。日志：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

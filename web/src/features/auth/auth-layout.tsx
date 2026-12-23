@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { romeImage } from '@/components/rome/crew'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
@@ -31,7 +32,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   const { systemName, logo, loading } = useSystemConfig()
 
   return (
-    <div className='relative grid h-svh max-w-none'>
+    <div className='relative grid min-h-svh max-w-none lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]'>
       <Link
         to='/'
         className='absolute top-4 left-4 z-10 flex items-center gap-2 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
@@ -53,8 +54,21 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           <h1 className='text-xl font-medium'>{systemName}</h1>
         )}
       </Link>
-      <div className='container flex items-center pt-16 sm:pt-0'>
-        <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
+      <div className='flex flex-col items-center justify-center gap-4 px-5 pt-20 lg:pt-8'>
+        <p className='rome-title text-center text-[clamp(2rem,4.4vw,4rem)] leading-tight'>
+          {t('All roads lead to models')}
+        </p>
+        <picture>
+          <source media='(max-width: 767px)' srcSet={romeImage('trio_m')} />
+          <img
+            src={romeImage('trio')}
+            alt=''
+            className='max-h-[30svh] w-full object-contain lg:max-h-[60svh]'
+          />
+        </picture>
+      </div>
+      <div className='flex items-center justify-center px-4 py-6'>
+        <div className='rome-glass mx-auto flex w-full max-w-[460px] flex-col justify-center space-y-2 rounded-[32px] px-5 py-7 sm:p-8'>
           {children}
         </div>
       </div>

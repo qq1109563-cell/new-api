@@ -26,7 +26,8 @@ import { useTheme } from '@/context/theme-provider'
 import { isLikelyHtml } from '@/lib/content-format'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { CTA, Features, Hero, HowItWorks, Stats } from './components'
+import { CTA, Features, HowItWorks, Stats } from './components'
+import { RomeHero } from './components/sections/rome-hero'
 import { useHomePageContent } from './hooks'
 
 export function Home() {
@@ -122,7 +123,7 @@ export function Home() {
 
   return (
     <PublicLayout showMainContainer={false}>
-      <Hero isAuthenticated={isAuthenticated} />
+      <RomeHero isAuthenticated={isAuthenticated} />
       <Stats />
       <Features />
       <HowItWorks />
