@@ -1,0 +1,23 @@
+# New API + Rome UI，单容器，数据存在 ./data（SQLite）
+services:
+  new-api:
+    image: ghcr.io/qq1109563-cell/new-api:latest
+    container_name: new-api
+    restart: always
+    command: --log-dir /app/logs
+    ports:
+      - '${BIND_HOST:-127.0.0.1}:${PORT:-3000}:3000'
+    volumes:
+      - ./data:/data
+      - ./logs:/app/logs
+    environment:
+      TZ: Asia/Shanghai
+      DEFAULT_LANGUAGE: zh-CN
+      ERROR_LOG_ENABLED: 'true'
+      SESSION_SECRET: ${SESSION_SECRET:?run the install command in README.md first}
+      # 配好 HTTPS 域名后在 .env 里填这两项
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_TRUSTED_URL: ${SESSION_COOKIE_TRUSTED_URL:-}
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }

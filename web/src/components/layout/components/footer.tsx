@@ -138,6 +138,15 @@ function ProjectAttribution(props: { currentYear: number; inline?: boolean }) {
         {t('New API')}
       </a>
       . {t(NEW_API_FOOTER_ATTRIBUTION_KEY)}
+      {' · '}
+      <a
+        href='https://github.com/qq1109563-cell/new-api'
+        target='_blank'
+        rel='noopener noreferrer'
+        className='hover:text-foreground underline underline-offset-4 transition-colors'
+      >
+        {t('Source code of this modified version')}
+      </a>
     </span>
   )
   if (props.inline) {
