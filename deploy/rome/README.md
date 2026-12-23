@@ -4,7 +4,7 @@
 
 ## 安装
 
-镜像 `ghcr.io/qq1109563-cell/new-api` 只有 x86-64（amd64）版。在新服务器的空目录里执行：
+镜像 `ghcr.io/qq1109563-cell/new-api-rome` 只有 x86-64（amd64）版。在新服务器的空目录里执行：
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/qq1109563-cell/new-api/main/deploy/rome/docker-compose.yml
