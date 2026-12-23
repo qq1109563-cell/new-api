@@ -1,7 +1,7 @@
 # New API + Rome UI，单容器，数据存在 ./data（SQLite）
 services:
   new-api:
-    image: ghcr.io/qq1109563-cell/new-api:latest
+    image: ghcr.io/qq1109563-cell/new-api-rome:latest
     container_name: new-api
     restart: always
     command: --log-dir /app/logs
